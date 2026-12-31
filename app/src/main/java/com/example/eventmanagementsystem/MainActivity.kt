@@ -24,6 +24,7 @@ import com.example.eventmanagementsystem.data.local.entity.UserRoles
 import com.example.eventmanagementsystem.data.session.UserSessionStore
 import com.example.eventmanagementsystem.ui.auth.LoginActivity
 import com.example.eventmanagementsystem.ui.events.EventListActivity
+import com.example.eventmanagementsystem.ui.registrations.MyRegistrationsActivity
 import com.example.eventmanagementsystem.ui.theme.EventManagementSystemTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -66,6 +67,11 @@ class MainActivity : ComponentActivity() {
                                 Intent(this@MainActivity, EventListActivity::class.java)
                             )
                         },
+                        onOpenMyRegistrations = {
+                            startActivity(
+                                Intent(this@MainActivity, MyRegistrationsActivity::class.java)
+                            )
+                        },
                         onSignOut = ::returnToLogin
                     )
                 }
@@ -89,6 +95,7 @@ private fun RoleDashboard(
     fullName: String,
     role: String,
     onOpenEvents: () -> Unit,
+    onOpenMyRegistrations: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val isAdministrator = role == UserRoles.ADMIN
@@ -109,6 +116,12 @@ private fun RoleDashboard(
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = onOpenEvents) {
                 Text(if (isAdministrator) "Manage events" else "Browse events")
+            }
+            if (!isAdministrator) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = onOpenMyRegistrations) {
+                    Text("My registrations")
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onSignOut) {

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.example.eventmanagementsystem.data.local.AppDatabase
 import com.example.eventmanagementsystem.data.local.AppDatabase.Companion.MIGRATION_1_2
+import com.example.eventmanagementsystem.data.local.AppDatabase.Companion.MIGRATION_2_3
+import com.example.eventmanagementsystem.data.local.AppDatabase.Companion.REGISTRATION_CONSTRAINTS_CALLBACK
 import com.example.eventmanagementsystem.data.local.dao.EventDao
 import com.example.eventmanagementsystem.data.local.dao.RegistrationDao
 import com.example.eventmanagementsystem.data.local.dao.UserDao
@@ -25,7 +27,9 @@ object AppModule {
             context,
             AppDatabase::class.java,
             "event_management_db"
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addCallback(REGISTRATION_CONSTRAINTS_CALLBACK)
+            .build()
     }
 
     @Provides

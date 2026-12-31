@@ -48,6 +48,16 @@
             android:exported="false"
             android:theme="@style/Theme.EventManagementSystem"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.registrations.MyRegistrationsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EventManagementSystem"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.registrations.EventRegistrationsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EventManagementSystem"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
