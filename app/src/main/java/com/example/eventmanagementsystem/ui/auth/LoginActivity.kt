@@ -8,17 +8,21 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.example.eventmanagementsystem.EXTRA_USER_ID
 import com.example.eventmanagementsystem.MainActivity
+import com.example.eventmanagementsystem.data.session.UserSessionStore
 import com.example.eventmanagementsystem.databinding.ActivityLoginBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
     private val authViewModel: AuthViewModel by viewModels()
+
+    @Inject
+    lateinit var userSessionStore: UserSessionStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,8 +74,8 @@ class LoginActivity : AppCompatActivity() {
                         is AuthUiState.Success -> {
                             binding.btnLogin.isEnabled = true
                             Toast.makeText(this@LoginActivity, "Welcome back, ${state.user.fullName}!", Toast.LENGTH_SHORT).show()
+                            userSessionStore.startSession(state.user.userId)
                             val intent = Intent(this@LoginActivity, MainActivity::class.java)
-                            intent.putExtra(EXTRA_USER_ID, state.user.userId)
                             intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                             startActivity(intent)
                             finish()

@@ -21,13 +21,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.example.eventmanagementsystem.data.local.dao.UserDao
 import com.example.eventmanagementsystem.data.local.entity.UserRoles
+import com.example.eventmanagementsystem.data.session.UserSessionStore
 import com.example.eventmanagementsystem.ui.auth.LoginActivity
+import com.example.eventmanagementsystem.ui.events.EventListActivity
 import com.example.eventmanagementsystem.ui.theme.EventManagementSystemTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-const val EXTRA_USER_ID = "USER_ID"
 private const val INVALID_USER_ID = 0L
 
 @AndroidEntryPoint
@@ -36,11 +37,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var userDao: UserDao
 
+    @Inject
+    lateinit var userSessionStore: UserSessionStore
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val userId = intent.getLongExtra(EXTRA_USER_ID, INVALID_USER_ID)
-        if (userId == INVALID_USER_ID) {
+        val userId = userSessionStore.currentUserId()
+        if (userId == null || userId == INVALID_USER_ID) {
             returnToLogin()
             return
         }
@@ -48,6 +52,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val user = userDao.getUserById(userId)
             if (user == null || user.role !in setOf(UserRoles.ADMIN, UserRoles.PARTICIPANT)) {
+                userSessionStore.clear()
                 returnToLogin()
                 return@launch
             }
@@ -56,6 +61,11 @@ class MainActivity : ComponentActivity() {
                     RoleDashboard(
                         fullName = user.fullName,
                         role = user.role,
+                        onOpenEvents = {
+                            startActivity(
+                                Intent(this@MainActivity, EventListActivity::class.java)
+                            )
+                        },
                         onSignOut = ::returnToLogin
                     )
                 }
@@ -64,6 +74,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun returnToLogin() {
+        userSessionStore.clear()
         startActivity(
             Intent(this, LoginActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -74,7 +85,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun RoleDashboard(fullName: String, role: String, onSignOut: () -> Unit) {
+private fun RoleDashboard(
+    fullName: String,
+    role: String,
+    onOpenEvents: () -> Unit,
+    onSignOut: () -> Unit
+) {
     val isAdministrator = role == UserRoles.ADMIN
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -91,6 +107,10 @@ private fun RoleDashboard(fullName: String, role: String, onSignOut: () -> Unit)
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = "Welcome, $fullName")
             Spacer(modifier = Modifier.height(24.dp))
+            Button(onClick = onOpenEvents) {
+                Text(if (isAdministrator) "Manage events" else "Browse events")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onSignOut) {
                 Text("Sign out")
             }

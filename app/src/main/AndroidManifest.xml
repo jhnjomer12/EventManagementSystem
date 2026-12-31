@@ -33,6 +33,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.events.EventListActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EventManagementSystem"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.events.EventDetailActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EventManagementSystem"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.events.EventFormActivity"
+            android:exported="false"
+            android:theme="@style/Theme.EventManagementSystem"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
