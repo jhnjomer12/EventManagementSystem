@@ -3,6 +3,7 @@ package com.example.eventmanagementsystem.di
 import android.content.Context
 import androidx.room.Room
 import com.example.eventmanagementsystem.data.local.AppDatabase
+import com.example.eventmanagementsystem.data.local.AppDatabase.Companion.MIGRATION_1_2
 import com.example.eventmanagementsystem.data.local.dao.EventDao
 import com.example.eventmanagementsystem.data.local.dao.RegistrationDao
 import com.example.eventmanagementsystem.data.local.dao.UserDao
@@ -24,7 +25,7 @@ object AppModule {
             context,
             AppDatabase::class.java,
             "event_management_db"
-        ).fallbackToDestructiveMigration().build()
+        ).addMigrations(MIGRATION_1_2).build()
     }
 
     @Provides

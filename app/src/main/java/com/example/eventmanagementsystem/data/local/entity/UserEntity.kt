@@ -1,14 +1,25 @@
 package com.example.eventmanagementsystem.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "users")
+object UserRoles {
+    const val ADMIN = "ADMIN"
+    const val PARTICIPANT = "PARTICIPANT"
+}
+
+@Entity(
+    tableName = "users",
+    indices = [Index(value = ["email"], unique = true)]
+)
 data class UserEntity(
     @PrimaryKey(autoGenerate = true)
     val userId: Long = 0L,
     val fullName: String,
     val email: String,
-    val password: String,
-    val role: String // "ADMIN" or "PARTICIPANT"
+    val passwordHash: ByteArray,
+    val passwordSalt: ByteArray,
+    val passwordIterations: Int,
+    val role: String
 )
