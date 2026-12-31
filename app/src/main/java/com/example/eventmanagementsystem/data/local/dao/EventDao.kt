@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import com.example.eventmanagementsystem.data.local.entity.EventEntity
 import com.example.eventmanagementsystem.data.local.entity.RegistrationStatus
+import com.example.eventmanagementsystem.data.local.model.EventWithActiveRegistrationCount
 import kotlinx.coroutines.flow.Flow
 
 sealed class EventUpdateResult {
@@ -84,6 +85,26 @@ interface EventDao {
     @Query("SELECT * FROM events ORDER BY date ASC, startTime ASC")
     fun getAllEvents(): Flow<List<EventEntity>>
 
+    @Query(
+        "SELECT events.*, COUNT(registrations.registrationId) AS activeRegistrationCount " +
+            "FROM events LEFT JOIN registrations ON registrations.eventId = events.eventId " +
+            "AND registrations.status = '${RegistrationStatus.REGISTERED}' " +
+            "WHERE (:query = '' OR events.title LIKE '%' || :query || '%' " +
+            "OR events.category LIKE '%' || :query || '%') " +
+            "AND (:category IS NULL OR events.category = :category) " +
+            "GROUP BY events.eventId ORDER BY events.date ASC, events.startTime ASC"
+    )
+    fun observeEventsWithActiveRegistrationCounts(
+        query: String,
+        category: String?
+    ): Flow<List<EventWithActiveRegistrationCount>>
+
+    @Query(
+        "SELECT DISTINCT category FROM events WHERE TRIM(category) != '' " +
+            "ORDER BY category COLLATE NOCASE"
+    )
+    fun observeEventCategories(): Flow<List<String>>
+
     @Query("SELECT * FROM events WHERE eventId = :eventId LIMIT 1")
     suspend fun getEventById(eventId: Long): EventEntity?
 
@@ -95,6 +116,16 @@ interface EventDao {
 
     @Query("SELECT * FROM events WHERE eventId = :eventId LIMIT 1")
     fun observeEventById(eventId: Long): Flow<EventEntity?>
+
+    @Query(
+        "SELECT events.*, COUNT(registrations.registrationId) AS activeRegistrationCount " +
+            "FROM events LEFT JOIN registrations ON registrations.eventId = events.eventId " +
+            "AND registrations.status = '${RegistrationStatus.REGISTERED}' " +
+            "WHERE events.eventId = :eventId GROUP BY events.eventId LIMIT 1"
+    )
+    fun observeEventWithActiveRegistrationCount(
+        eventId: Long
+    ): Flow<EventWithActiveRegistrationCount?>
 
     @Query("SELECT EXISTS (SELECT 1 FROM registrations WHERE eventId = :eventId)")
     fun observeHasRegistrationHistory(eventId: Long): Flow<Boolean>

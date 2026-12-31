@@ -9,10 +9,12 @@ import com.example.eventmanagementsystem.data.repository.EventRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -37,6 +39,21 @@ class EventViewModel @Inject constructor(
 
     private val _events = MutableStateFlow<List<EventEntity>>(emptyList())
     val events: StateFlow<List<EventEntity>> = _events.asStateFlow()
+
+    private val _categories = MutableStateFlow<List<String>>(emptyList())
+    val categories: StateFlow<List<String>> = _categories.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedCategory = MutableStateFlow<String?>(null)
+    val selectedCategory: StateFlow<String?> = _selectedCategory.asStateFlow()
+
+    private val _selectedStatus = MutableStateFlow<String?>(null)
+    val selectedStatus: StateFlow<String?> = _selectedStatus.asStateFlow()
+
+    private val _hasActiveFilters = MutableStateFlow(false)
+    val hasActiveFilters: StateFlow<Boolean> = _hasActiveFilters.asStateFlow()
 
     private val _selectedEvent = MutableStateFlow<EventEntity?>(null)
     val selectedEvent: StateFlow<EventEntity?> = _selectedEvent.asStateFlow()
@@ -68,15 +85,35 @@ class EventViewModel @Inject constructor(
         }
     }
 
-    fun observeEvents(userId: Long, query: String = "") {
+    fun observeEvents(userId: Long) {
         observationJob?.cancel()
         _accessState.value = EventAccessState.Loading
         observationJob = viewModelScope.launch {
             try {
                 val role = requireKnownUser(userId)
                 _accessState.value = EventAccessState.Ready(role)
-                eventRepository.observeEvents(query).collect { events ->
-                    _events.value = events
+                coroutineScope {
+                    launch {
+                        eventRepository.observeCategories().collect { categories ->
+                            _categories.value = categories
+                            if (_selectedCategory.value !in categories) {
+                                setCategoryFilter(null)
+                            }
+                        }
+                    }
+                    launch {
+                        combine(
+                            _searchQuery,
+                            _selectedCategory,
+                            _selectedStatus
+                        ) { query, category, status ->
+                            Triple(query, category, status)
+                        }.collectLatest { (query, category, status) ->
+                            eventRepository.observeEvents(query, category, status).collect { events ->
+                                _events.value = events
+                            }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -86,6 +123,28 @@ class EventViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+        updateHasActiveFilters()
+    }
+
+    fun setCategoryFilter(category: String?) {
+        _selectedCategory.value = category?.takeIf(String::isNotBlank)
+        updateHasActiveFilters()
+    }
+
+    fun setStatusFilter(status: String?) {
+        _selectedStatus.value = status?.takeIf(String::isNotBlank)
+        updateHasActiveFilters()
+    }
+
+    fun clearFilters() {
+        _searchQuery.value = ""
+        _selectedCategory.value = null
+        _selectedStatus.value = null
+        updateHasActiveFilters()
     }
 
     fun observeEvent(userId: Long, eventId: Long) {
@@ -156,6 +215,13 @@ class EventViewModel @Inject constructor(
             throw EventAccessDeniedException()
         }
         return role
+    }
+
+    private fun updateHasActiveFilters() {
+        _hasActiveFilters.value =
+            _searchQuery.value.isNotBlank() ||
+                _selectedCategory.value != null ||
+                _selectedStatus.value != null
     }
 
     private fun launchOperation(operation: suspend () -> EventOperationState) {

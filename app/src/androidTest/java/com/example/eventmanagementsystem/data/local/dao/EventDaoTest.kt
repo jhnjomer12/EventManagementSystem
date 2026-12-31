@@ -11,8 +11,13 @@ import com.example.eventmanagementsystem.data.local.dao.EventUpdateResult
 import com.example.eventmanagementsystem.data.local.entity.EventEntity
 import com.example.eventmanagementsystem.data.local.entity.RegistrationEntity
 import com.example.eventmanagementsystem.data.local.entity.RegistrationStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -120,6 +125,77 @@ class EventDaoTest {
             database.eventDao().updateEvent(sampleEvent(eventId).copy(capacity = 0))
         )
         assertEquals(40, database.eventDao().getEventById(eventId)?.capacity)
+    }
+
+    @Test
+    fun eventListCountFlowTracksActiveRegistrationChanges() = runBlocking {
+        val eventId = database.eventDao().insertEvent(sampleEvent())
+        val initialCount = CompletableDeferred<Int>()
+        val registeredCount = CompletableDeferred<Int>()
+        val cancelledCount = CompletableDeferred<Int>()
+        var emissionIndex = 0
+
+        val collection = launch {
+            database.eventDao().observeEventsWithActiveRegistrationCounts("", null)
+                .take(3)
+                .collect { events ->
+                    val count = events.single().activeRegistrationCount
+                    when (emissionIndex++) {
+                        0 -> initialCount.complete(count)
+                        1 -> registeredCount.complete(count)
+                        2 -> cancelledCount.complete(count)
+                    }
+                }
+        }
+
+        assertEquals(0, withTimeout(5_000) { initialCount.await() })
+        val registrationId = database.registrationDao().insertRegistration(
+            RegistrationEntity(
+                eventId = eventId,
+                userId = 7L,
+                participantName = "Participant",
+                participantEmail = "participant@example.test",
+                registrationDate = "2026-01-01",
+                status = RegistrationStatus.REGISTERED
+            )
+        )
+        assertEquals(1, withTimeout(5_000) { registeredCount.await() })
+
+        database.registrationDao().cancelActiveRegistration(registrationId)
+        assertEquals(0, withTimeout(5_000) { cancelledCount.await() })
+        collection.join()
+    }
+
+    @Test
+    fun eventSearchMatchesTitleAndCategoryAndCombinesWithCategoryFilter() = runBlocking {
+        val titleMatch = database.eventDao().insertEvent(
+            sampleEvent(title = "Robotics Expo").copy(category = "Science")
+        )
+        val categoryMatch = database.eventDao().insertEvent(
+            sampleEvent(title = "Community Gathering").copy(category = "Robotics")
+        )
+        val combinedMatch = database.eventDao().insertEvent(
+            sampleEvent(title = "Community Meetup").copy(category = "Community")
+        )
+        database.eventDao().insertEvent(
+            sampleEvent(title = "Community Meetup - Arts").copy(category = "Arts")
+        )
+
+        assertEquals(
+            setOf(titleMatch, categoryMatch),
+            database.eventDao()
+                .observeEventsWithActiveRegistrationCounts("robotics", null)
+                .first()
+                .map { it.event.eventId }
+                .toSet()
+        )
+        assertEquals(
+            listOf(combinedMatch),
+            database.eventDao()
+                .observeEventsWithActiveRegistrationCounts("Meetup", "Community")
+                .first()
+                .map { it.event.eventId }
+        )
     }
 
     private fun sampleEvent(eventId: Long = 0L, title: String = "Sample event") = EventEntity(

@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">EventManagementSystem</string>
+    <string name="search_events">Search by title or category</string>
+    <string name="category_filter">Category</string>
+    <string name="status_filter">Status</string>
+    <string name="all_categories">All categories</string>
+    <string name="all_statuses">All statuses</string>
+    <string name="status_upcoming">Upcoming</string>
+    <string name="status_ongoing">Ongoing</string>
+    <string name="status_completed">Completed</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="status_full">Full</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="no_events_yet">No events have been added yet.</string>
+    <string name="no_matching_events">No events match your search or filters.</string>
 </resources>

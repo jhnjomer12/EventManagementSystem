@@ -45,16 +45,20 @@ class RegistrationRepository @Inject constructor(
     private val database: AppDatabase,
     private val eventDao: EventDao,
     private val registrationDao: RegistrationDao,
-    private val userDao: UserDao
+    private val userDao: UserDao,
+    private val eventStatusResolver: EventStatusResolver = EventStatusResolver()
 ) {
     suspend fun register(userId: Long, eventId: Long): Long = database.withTransaction {
         val participant = requireParticipant(userId)
         val event = eventDao.getEventById(eventId) ?: throw RegistrationEventNotFoundException()
-        if (event.status != EventStatus.UPCOMING) {
+        val activeCount = registrationDao.getActiveRegistrationCountForEvent(eventId)
+        val now = Date()
+        val resolvedStatus = eventStatusResolver.resolve(event, activeCount, now)
+        if (resolvedStatus != EventStatus.UPCOMING && resolvedStatus != EventStatus.FULL) {
             throw RegistrationUnavailableException()
         }
 
-        val today = currentDate()
+        val today = currentDate(now)
         if (!isRegistrationDeadlineOpen(event.registrationDeadline, today)) {
             throw RegistrationDeadlinePassedException()
         }
@@ -62,8 +66,7 @@ class RegistrationRepository @Inject constructor(
             throw DuplicateActiveRegistrationException()
         }
 
-        val activeCount = registrationDao.getActiveRegistrationCountForEvent(eventId)
-        if (activeCount >= event.capacity) {
+        if (resolvedStatus == EventStatus.FULL) {
             throw EventAtCapacityException()
         }
 
@@ -153,8 +156,8 @@ class RegistrationRepository @Inject constructor(
         }
     }
 
-    private fun currentDate(): String =
-        SimpleDateFormat(DATE_PATTERN, Locale.US).format(Date())
+    private fun currentDate(date: Date = Date()): String =
+        SimpleDateFormat(DATE_PATTERN, Locale.US).format(date)
 
     private fun isRegistrationDeadlineOpen(deadline: String, today: String): Boolean {
         if (deadline.isBlank()) return false

@@ -17,6 +17,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +108,24 @@ class RegistrationRepositoryTest {
         )
         assertRegistrationRejected<RegistrationDeadlinePassedException> {
             repository.register(PARTICIPANT_ID, expiredId)
+        }
+    }
+
+    @Test
+    fun registrationIsRejectedAfterEventStartDespiteStoredUpcomingStatus() = runBlocking {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val startedId = database.eventDao().insertEvent(
+            sampleEvent(title = "Already started").copy(
+                date = today,
+                startTime = "00:00",
+                endTime = "23:59",
+                registrationDeadline = today,
+                status = EventStatus.UPCOMING
+            )
+        )
+
+        assertRegistrationRejected<RegistrationUnavailableException> {
+            repository.register(PARTICIPANT_ID, startedId)
         }
     }
 
