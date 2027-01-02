@@ -5,9 +5,13 @@ import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.eventmanagementsystem.R
 import com.example.eventmanagementsystem.databinding.ActivitySignupBinding
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -22,6 +26,13 @@ class SignupActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivitySignupBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, windowInsets ->
+            view.updatePadding(
+                bottom = windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            )
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
 
         setupListeners()
         observeViewModel()
@@ -35,20 +46,22 @@ class SignupActivity : AppCompatActivity() {
             val confirmPassword = binding.etConfirmPassword.text.toString()
 
             if (fullName.isEmpty()) {
-                binding.etFullName.error = "Full name is required"
+                binding.etFullName.error = getString(R.string.signup_full_name_required)
                 return@setOnClickListener
             }
             if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                binding.etEmail.error = "Enter a valid email address"
+                binding.etEmail.error = getString(R.string.signup_email_invalid)
                 return@setOnClickListener
             }
             if (password.length < MIN_PASSWORD_LENGTH) {
-                binding.etPassword.error =
-                    "Password must be at least $MIN_PASSWORD_LENGTH characters"
+                binding.etPassword.error = getString(
+                    R.string.signup_password_min_length,
+                    MIN_PASSWORD_LENGTH
+                )
                 return@setOnClickListener
             }
             if (password != confirmPassword) {
-                binding.etConfirmPassword.error = "Passwords do not match"
+                binding.etConfirmPassword.error = getString(R.string.signup_password_mismatch)
                 return@setOnClickListener
             }
 
@@ -71,7 +84,7 @@ class SignupActivity : AppCompatActivity() {
                             binding.btnSignup.isEnabled = true
                             Toast.makeText(
                                 this@SignupActivity,
-                                "Account created. Please log in.",
+                                getString(R.string.signup_success),
                                 Toast.LENGTH_SHORT
                             ).show()
                             finish()

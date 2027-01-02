@@ -17,7 +17,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.example.eventmanagementsystem.data.local.dao.UserDao
 import com.example.eventmanagementsystem.data.local.entity.UserRoles
@@ -108,24 +111,37 @@ private fun RoleDashboard(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = if (isAdministrator) "Administrator dashboard" else "Participant dashboard",
-                style = MaterialTheme.typography.headlineSmall
+                text = stringResource(
+                    if (isAdministrator) {
+                        R.string.administrator_dashboard
+                    } else {
+                        R.string.participant_dashboard
+                    }
+                ),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold
+                )
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = "Welcome, $fullName")
+            Text(text = stringResource(R.string.welcome_user, fullName))
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = onOpenEvents) {
-                Text(if (isAdministrator) "Manage events" else "Browse events")
+                Text(
+                    stringResource(
+                        if (isAdministrator) R.string.manage_events else R.string.browse_events
+                    )
+                )
             }
             if (!isAdministrator) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(onClick = onOpenMyRegistrations) {
-                    Text("My registrations")
+                    Text(stringResource(R.string.my_registrations))
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onSignOut) {
-                Text("Sign out")
+                Text(stringResource(R.string.sign_out))
             }
         }
     }
