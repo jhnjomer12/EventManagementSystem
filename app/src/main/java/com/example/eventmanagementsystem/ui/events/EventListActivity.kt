@@ -129,8 +129,7 @@ class EventListActivity : AppCompatActivity() {
                 launch {
                     eventViewModel.events.collect { events ->
                         eventAdapter.submitList(events)
-                        binding.tvEmptyEvents.visibility =
-                            if (events.isEmpty()) View.VISIBLE else View.GONE
+                        renderEmptyEvents(events.isEmpty())
                     }
                 }
                 launch {
@@ -179,11 +178,13 @@ class EventListActivity : AppCompatActivity() {
                             is EventAccessState.Idle -> Unit
                             is EventAccessState.Loading -> {
                                 binding.progressEvents.visibility = View.VISIBLE
+                                binding.tvEmptyEvents.visibility = View.GONE
                             }
                             is EventAccessState.Ready -> {
                                 binding.progressEvents.visibility = View.GONE
                                 binding.btnCreateEvent.visibility =
                                     if (state.role == UserRoles.ADMIN) View.VISIBLE else View.GONE
+                                renderEmptyEvents(eventViewModel.events.value.isEmpty())
                             }
                             is EventAccessState.Error -> {
                                 binding.progressEvents.visibility = View.GONE
@@ -209,6 +210,15 @@ class EventListActivity : AppCompatActivity() {
     private fun renderSelectedStatus(status: String?) {
         val index = statusFilterValues.indexOf(status).coerceAtLeast(0)
         binding.actvStatusFilter.setText(statusFilterLabels[index], false)
+    }
+
+    private fun renderEmptyEvents(isEmpty: Boolean) {
+        binding.tvEmptyEvents.visibility =
+            if (isEmpty && eventViewModel.accessState.value is EventAccessState.Ready) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
     }
 
     private companion object {

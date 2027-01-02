@@ -112,6 +112,7 @@ class EventRegistrationsActivity : AppCompatActivity() {
                 launch {
                     registrationViewModel.registrationHistory.collect { history ->
                         registrationAdapter.submitList(history)
+                        updateSummary()
                         updateEmptyState(history.isEmpty())
                     }
                 }

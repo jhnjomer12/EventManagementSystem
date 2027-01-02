@@ -91,7 +91,6 @@ class EventViewModel @Inject constructor(
         observationJob = viewModelScope.launch {
             try {
                 val role = requireKnownUser(userId)
-                _accessState.value = EventAccessState.Ready(role)
                 coroutineScope {
                     launch {
                         eventRepository.observeCategories().collect { categories ->
@@ -111,6 +110,9 @@ class EventViewModel @Inject constructor(
                         }.collectLatest { (query, category, status) ->
                             eventRepository.observeEvents(query, category, status).collect { events ->
                                 _events.value = events
+                                if (_accessState.value is EventAccessState.Loading) {
+                                    _accessState.value = EventAccessState.Ready(role)
+                                }
                             }
                         }
                     }
