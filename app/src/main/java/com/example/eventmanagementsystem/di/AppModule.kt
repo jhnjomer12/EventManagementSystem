@@ -9,6 +9,8 @@ import com.example.eventmanagementsystem.data.local.AppDatabase.Companion.REGIST
 import com.example.eventmanagementsystem.data.local.dao.EventDao
 import com.example.eventmanagementsystem.data.local.dao.RegistrationDao
 import com.example.eventmanagementsystem.data.local.dao.UserDao
+import com.example.eventmanagementsystem.data.repository.EventStatusTicker
+import com.example.eventmanagementsystem.data.repository.SystemEventStatusTicker
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -46,4 +48,8 @@ object AppModule {
     fun provideRegistrationDao(database: AppDatabase): RegistrationDao {
         return database.registrationDao()
     }
+
+    @Provides
+    @Singleton
+    fun provideEventStatusTicker(ticker: SystemEventStatusTicker): EventStatusTicker = ticker
 }

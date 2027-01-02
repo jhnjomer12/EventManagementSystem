@@ -9,10 +9,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.eventmanagementsystem.data.local.entity.RegistrationEntity
 import com.example.eventmanagementsystem.data.local.entity.RegistrationStatus
+import com.example.eventmanagementsystem.data.local.entity.UserRoles
+import com.example.eventmanagementsystem.data.security.PasswordHasher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -35,6 +39,151 @@ class AppDatabaseRegistrationMigrationTest {
     fun tearDown() {
         database?.close()
         context.deleteDatabase(databaseName)
+    }
+
+    @Test
+    fun migrationOneToTwoPreservesAccountsNormalizesEmailsAndHashesPasswords() = runBlocking {
+        val participantPassword = "legacy-participant-password"
+        val administratorPassword = "legacy-administrator-password"
+        createVersionOneDatabase(
+            listOf(
+                legacyUser(
+                    id = PARTICIPANT_USER_ID,
+                    fullName = "Legacy Participant",
+                    email = " Participant@Example.com ",
+                    password = participantPassword,
+                    role = UserRoles.PARTICIPANT
+                ),
+                legacyUser(
+                    id = ADMIN_USER_ID,
+                    fullName = "Legacy Administrator",
+                    email = "ADMIN@Example.com",
+                    password = administratorPassword,
+                    role = UserRoles.ADMIN
+                )
+            )
+        )
+
+        val upgraded = openCurrentDatabase()
+        val participant = upgraded.userDao().getUserById(PARTICIPANT_USER_ID)
+        val administrator = upgraded.userDao().getUserById(ADMIN_USER_ID)
+
+        assertNotNull(participant)
+        assertNotNull(administrator)
+        assertEquals(UserRoles.PARTICIPANT, participant?.role)
+        assertEquals(UserRoles.ADMIN, administrator?.role)
+        assertEquals("participant@example.com", participant?.email)
+        assertEquals("admin@example.com", administrator?.email)
+        assertEquals(32, participant?.passwordHash?.size)
+        assertEquals(16, participant?.passwordSalt?.size)
+        assertEquals(PasswordHasher.ITERATIONS, participant?.passwordIterations)
+        assertEquals(32, administrator?.passwordHash?.size)
+        assertEquals(16, administrator?.passwordSalt?.size)
+        assertEquals(PasswordHasher.ITERATIONS, administrator?.passwordIterations)
+        assertTrue(
+            PasswordHasher.verify(
+                participantPassword,
+                participant!!.passwordHash,
+                participant.passwordSalt,
+                participant.passwordIterations
+            )
+        )
+        assertTrue(
+            PasswordHasher.verify(
+                administratorPassword,
+                administrator!!.passwordHash,
+                administrator.passwordSalt,
+                administrator.passwordIterations
+            )
+        )
+        assertFalse(
+            PasswordHasher.verify(
+                participantPassword,
+                administrator.passwordHash,
+                administrator.passwordSalt,
+                administrator.passwordIterations
+            )
+        )
+        assertEquals(3, upgraded.openHelper.writableDatabase.version)
+    }
+
+    @Test
+    fun migrationOneToTwoRejectsNormalizedEmailCollisionsWithoutChangingLegacyAccounts() {
+        createVersionOneDatabase(
+            listOf(
+                legacyUser(
+                    id = PARTICIPANT_USER_ID,
+                    fullName = "First Legacy Account",
+                    email = "Person@Example.com",
+                    password = "first-synthetic-password",
+                    role = UserRoles.PARTICIPANT
+                ),
+                legacyUser(
+                    id = ADMIN_USER_ID,
+                    fullName = "Second Legacy Account",
+                    email = " person@example.COM ",
+                    password = "second-synthetic-password",
+                    role = UserRoles.ADMIN
+                )
+            )
+        )
+
+        val attemptedUpgrade = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addCallback(AppDatabase.REGISTRATION_CONSTRAINTS_CALLBACK)
+            .allowMainThreadQueries()
+            .build()
+        database = attemptedUpgrade
+
+        val failure = runCatching { attemptedUpgrade.openHelper.writableDatabase }.exceptionOrNull()
+        assertNotNull(failure)
+        assertTrue(
+            generateSequence(failure) { it.cause }
+                .mapNotNull { it.message }
+                .any { it.contains("collide after normalization") }
+        )
+
+        attemptedUpgrade.close()
+        database = null
+
+        val legacy = SQLiteDatabase.openDatabase(
+            context.getDatabasePath(databaseName).path,
+            null,
+            SQLiteDatabase.OPEN_READONLY
+        )
+        try {
+            assertEquals(1, legacy.version)
+            val accounts = mutableListOf<String>()
+            legacy.rawQuery(
+                "SELECT userId, fullName, email, role FROM users ORDER BY userId",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    accounts += listOf(
+                        cursor.getLong(0).toString(),
+                        cursor.getString(1),
+                        cursor.getString(2),
+                        cursor.getString(3)
+                    ).joinToString("|")
+                }
+            }
+            assertEquals(
+                listOf(
+                    "$PARTICIPANT_USER_ID|First Legacy Account|Person@Example.com|${UserRoles.PARTICIPANT}",
+                    "$ADMIN_USER_ID|Second Legacy Account| person@example.COM |${UserRoles.ADMIN}"
+                ),
+                accounts
+            )
+
+            val userColumns = mutableSetOf<String>()
+            legacy.rawQuery("PRAGMA table_info(users)", null).use { cursor ->
+                while (cursor.moveToNext()) userColumns += cursor.getString(1)
+            }
+            assertTrue(userColumns.contains("password"))
+            assertFalse(userColumns.contains("passwordHash"))
+        } finally {
+            legacy.close()
+        }
     }
 
     @Test
@@ -228,6 +377,56 @@ class AppDatabaseRegistrationMigrationTest {
         }
     }
 
+    private fun createVersionOneDatabase(users: List<LegacyUser>) {
+        val file = context.getDatabasePath(databaseName)
+        file.parentFile?.mkdirs()
+        val legacy = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            legacy.execSQL(
+                "CREATE TABLE `users` (`userId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`fullName` TEXT NOT NULL, `email` TEXT NOT NULL, `password` TEXT NOT NULL, " +
+                    "`role` TEXT NOT NULL)"
+            )
+            legacy.execSQL(
+                "CREATE TABLE `events` (`eventId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`title` TEXT NOT NULL, `description` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                    "`date` TEXT NOT NULL, `startTime` TEXT NOT NULL, `endTime` TEXT NOT NULL, " +
+                    "`venue` TEXT NOT NULL, `organizer` TEXT NOT NULL, `capacity` INTEGER NOT NULL, " +
+                    "`registrationDeadline` TEXT NOT NULL, `status` TEXT NOT NULL, `imageUrl` TEXT)"
+            )
+            legacy.execSQL(
+                "CREATE TABLE `registrations` (`registrationId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`eventId` INTEGER NOT NULL, `userId` INTEGER NOT NULL, " +
+                    "`participantName` TEXT NOT NULL, `participantEmail` TEXT NOT NULL, " +
+                    "`registrationDate` TEXT NOT NULL, `status` TEXT NOT NULL)"
+            )
+            users.forEach { user ->
+                legacy.insertOrThrow(
+                    "users",
+                    null,
+                    ContentValues().apply {
+                        put("userId", user.userId)
+                        put("fullName", user.fullName)
+                        put("email", user.email)
+                        put("password", user.password)
+                        put("role", user.role)
+                    }
+                )
+            }
+            legacy.version = 1
+        } finally {
+            legacy.close()
+        }
+    }
+
+    private fun legacyUser(
+        id: Long,
+        fullName: String,
+        email: String,
+        password: String,
+        role: String
+    ) = LegacyUser(id, fullName, email, password, role)
+
     private fun legacyRegistration(id: Long, status: String) = RegistrationEntity(
         registrationId = id,
         eventId = EVENT_ID,
@@ -249,5 +448,15 @@ class AppDatabaseRegistrationMigrationTest {
     private companion object {
         const val USER_ID = 7L
         const val EVENT_ID = 9L
+        const val PARTICIPANT_USER_ID = 71L
+        const val ADMIN_USER_ID = 72L
     }
 }
+
+private data class LegacyUser(
+    val userId: Long,
+    val fullName: String,
+    val email: String,
+    val password: String,
+    val role: String
+)

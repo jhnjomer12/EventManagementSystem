@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -28,6 +29,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import androidx.lifecycle.ViewModelStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class EventRepositoryTest {
     @Test
@@ -134,6 +139,58 @@ class EventRepositoryTest {
 
         assertEquals(EventStatus.FULL, repository.observeEvents().first().single().status)
         assertEquals(EventStatus.FULL, repository.observeEvent(eventId).first()?.status)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun listAndDetailFlowsRefreshAtBoundariesAndOnCapacityOrCancellationChanges() = runTest {
+        val eventDate = "2099-12-31"
+        val ticker = MutableEventStatusTicker(parseLocalDateTime("$eventDate 09:59"))
+        val eventDao = FakeEventDao()
+        val repository = EventRepository(
+            eventDao = eventDao,
+            userDao = fakeUserDao(),
+            eventStatusTicker = ticker
+        )
+        val eventId = eventDao.insertEvent(
+            sampleEvent().copy(date = eventDate, capacity = 1)
+        )
+        val listStatuses = mutableListOf<String>()
+        val detailStatuses = mutableListOf<String?>()
+        backgroundScope.launch {
+            repository.observeEvents().collect { events ->
+                listStatuses += events.single().status
+            }
+        }
+        backgroundScope.launch {
+            repository.observeEvent(eventId).collect { event ->
+                detailStatuses += event?.status
+            }
+        }
+
+        runCurrent()
+        assertEquals(EventStatus.UPCOMING, listStatuses.last())
+        assertEquals(EventStatus.UPCOMING, detailStatuses.last())
+
+        eventDao.associateRegistration(eventId)
+        runCurrent()
+        assertEquals(EventStatus.FULL, listStatuses.last())
+        assertEquals(EventStatus.FULL, detailStatuses.last())
+
+        ticker.advanceTo(parseLocalDateTime("$eventDate 10:00"))
+        runCurrent()
+        assertEquals(EventStatus.ONGOING, listStatuses.last())
+        assertEquals(EventStatus.ONGOING, detailStatuses.last())
+
+        ticker.advanceTo(parseLocalDateTime("$eventDate 11:00"))
+        runCurrent()
+        assertEquals(EventStatus.COMPLETED, listStatuses.last())
+        assertEquals(EventStatus.COMPLETED, detailStatuses.last())
+
+        eventDao.cancelEvent(eventId)
+        runCurrent()
+        assertEquals(EventStatus.CANCELLED, listStatuses.last())
+        assertEquals(EventStatus.CANCELLED, detailStatuses.last())
     }
 
     @Test
@@ -290,6 +347,22 @@ private fun sampleUser(id: Long, role: String) = UserEntity(
     passwordIterations = 1,
     role = role
 )
+
+private fun parseLocalDateTime(value: String): Date =
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
+        isLenient = false
+        timeZone = TimeZone.getDefault()
+    }.parse(value)!!
+
+private class MutableEventStatusTicker(initialTime: Date) : EventStatusTicker {
+    private val currentTime = MutableStateFlow(initialTime)
+
+    override fun ticks(): Flow<Date> = currentTime
+
+    fun advanceTo(time: Date) {
+        currentTime.value = time
+    }
+}
 
 private class FakeUserDao(users: List<UserEntity>) : UserDao {
     private val byId = users.associateBy { it.userId }

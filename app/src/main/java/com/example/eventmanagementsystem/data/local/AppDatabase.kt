@@ -48,7 +48,7 @@ abstract class AppDatabase : RoomDatabase() {
                     records
                 }
 
-                db.execSQL("PRAGMA secure_delete = ON")
+                db.query("PRAGMA secure_delete = ON").use { }
                 db.execSQL(
                     "CREATE TABLE `users_new` (" +
                         "`userId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +

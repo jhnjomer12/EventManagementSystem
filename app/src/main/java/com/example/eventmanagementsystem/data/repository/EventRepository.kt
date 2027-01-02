@@ -6,10 +6,8 @@ import com.example.eventmanagementsystem.data.local.dao.UserDao
 import com.example.eventmanagementsystem.data.local.entity.EventEntity
 import com.example.eventmanagementsystem.data.local.entity.UserRoles
 import com.example.eventmanagementsystem.data.local.model.EventWithActiveRegistrationCount
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.util.Date
@@ -37,7 +35,8 @@ class EventCapacityBelowRegistrationsException(activeCount: Int) :
 class EventRepository @Inject constructor(
     private val eventDao: EventDao,
     private val userDao: UserDao,
-    private val eventStatusResolver: EventStatusResolver = EventStatusResolver()
+    private val eventStatusResolver: EventStatusResolver = EventStatusResolver(),
+    private val eventStatusTicker: EventStatusTicker = SystemEventStatusTicker()
 ) {
     fun observeEvents(query: String = ""): Flow<List<EventEntity>> =
         observeEvents(query, null, null)
@@ -52,7 +51,7 @@ class EventRepository @Inject constructor(
                 query = query.trim(),
                 category = categoryFilter
             ),
-            statusRefreshFlow()
+            eventStatusTicker.ticks()
         ) { events, now ->
             val timeZone = TimeZone.getDefault()
             events.map { it.withResolvedStatus(now, timeZone) }
@@ -64,7 +63,7 @@ class EventRepository @Inject constructor(
     fun observeEvent(eventId: Long): Flow<EventEntity?> =
         combine(
             eventDao.observeEventWithActiveRegistrationCount(eventId),
-            statusRefreshFlow()
+            eventStatusTicker.ticks()
         ) { event, now ->
             event?.withResolvedStatus(now, TimeZone.getDefault())
         }
@@ -129,14 +128,4 @@ class EventRepository @Inject constructor(
         )
     )
 
-    private fun statusRefreshFlow(): Flow<Date> = flow {
-        while (true) {
-            emit(Date())
-            delay(STATUS_REFRESH_INTERVAL_MILLIS)
-        }
-    }
-
-    private companion object {
-        const val STATUS_REFRESH_INTERVAL_MILLIS = 30_000L
-    }
 }
